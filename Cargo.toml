@@ -1,8 +1,10 @@
 [package]
 name = "asrock-rgb"
-version = "1.4.0"
+version = "1.4.1"
 edition = "2024"
 description = "RGB control for ASRock motherboards"
+license = "GPL-3.0-only"
+repository = "https://github.com/TotoBakods/Asrock_RGB"
 
 [dependencies]
 hidapi = { version = "2.6", default-features = false, features = ["windows-native"] }
@@ -17,3 +19,5 @@ winresource = "0.1"
 
 [profile.release]
 strip = true
+# Keeps the Windows user name of whoever builds it out of the exe. Needs Rust 1.101.
+trim-paths = "object"
