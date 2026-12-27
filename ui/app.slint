@@ -1,0 +1,440 @@
+import { Button, LineEdit, Palette, ScrollView, Switch } from "std-widgets.slint";
+
+export struct Header {
+    name: string,
+    effect: int, // position in the built-in list, or -1
+    effect-name: string,
+    color: color,
+    speed: float, // 0 slow to 1 fast
+    uses-color: bool,
+    uses-speed: bool,
+}
+
+global Theme {
+    out property <color> background: #13151b;
+    out property <color> panel: #1c1f28;
+    out property <color> raised: #282c38;
+    out property <color> text: #f2f4f8;
+    out property <color> muted: #a3abbd;
+    out property <color> error: #ff9a9a;
+    out property <brush> rainbow: @linear-gradient(90deg, #f00 0%, #ff0 17%, #0f0 33%, #0ff 50%, #00f 67%, #f0f 83%, #f00 100%);
+}
+
+component Clickable inherits Rectangle {
+    in property <string> label;
+    in property <bool> enabled: true;
+    out property <bool> hovered: touch.has-hover;
+    callback clicked();
+
+    border-width: scope.has-focus ? 2px : 0px;
+    border-color: Palette.accent-background;
+    accessible-role: button;
+    accessible-label: root.label;
+    accessible-enabled: root.enabled;
+    accessible-action-default => { if (root.enabled) { root.clicked(); } }
+    opacity: root.enabled ? 1 : 0.25;
+
+    scope := FocusScope {
+        enabled: root.enabled;
+        key-pressed(event) => {
+            if (event.text == " " || event.text == Key.Return) {
+                root.clicked();
+                return accept;
+            }
+            return reject;
+        }
+    }
+    touch := TouchArea {
+        enabled: root.enabled;
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+    @children
+}
+
+component HeaderCard inherits Clickable {
+    in property <Header> header;
+    in property <bool> selected;
+
+    height: 64px;
+    border-radius: 8px;
+    background: root.selected ? Theme.raised : root.hovered ? Theme.panel.brighter(20%) : transparent;
+    label: root.header.name + ", " + root.header.effect-name;
+    accessible-item-selected: root.selected;
+
+    HorizontalLayout {
+        padding: 12px;
+        spacing: 12px;
+        Rectangle {
+            width: 8px;
+            border-radius: 4px;
+            background: root.header.effect == 0 ? #3a3f4d : root.header.uses-color ? root.header.color : @linear-gradient(180deg, #f44 0%, #fd4 30%, #4f8 55%, #48f 80%, #c4f 100%);
+        }
+        VerticalLayout {
+            alignment: center;
+            spacing: 2px;
+            Text { text: root.header.name; color: Theme.text; font-weight: 600; overflow: elide; }
+            Text {
+                text: root.header.effect-name;
+                color: Theme.muted;
+                font-size: 13px;
+                overflow: elide;
+            }
+        }
+    }
+}
+
+component EffectTile inherits Clickable {
+    in property <bool> selected;
+
+    height: 44px;
+    border-radius: 6px;
+    background: root.selected ? Palette.accent-background : root.hovered ? Theme.raised.brighter(25%) : Theme.raised;
+    accessible-item-selected: root.selected;
+
+    Text {
+        width: parent.width - 8px;
+        text: root.label;
+        color: root.selected ? Palette.accent-foreground : Theme.text;
+        horizontal-alignment: center;
+        overflow: elide;
+    }
+}
+
+component TrackSlider {
+    in property <string> label;
+    in property <brush> track;
+    in property <float> value; // 0 to 1
+    in property <float> step: 0.02;
+    in property <bool> enabled: true;
+    callback moved(float);
+
+    function move-to(value: float) {
+        if (root.enabled) {
+            root.moved(clamp(value, 0, 1));
+        }
+    }
+
+    height: 30px;
+    horizontal-stretch: 1;
+    accessible-role: slider;
+    accessible-label: root.label;
+    accessible-enabled: root.enabled;
+    accessible-value: round(root.value * 100);
+    accessible-value-minimum: 0;
+    accessible-value-maximum: 100;
+    accessible-value-step: root.step * 100;
+    accessible-action-increment => { root.move-to(root.value + root.step); }
+    accessible-action-decrement => { root.move-to(root.value - root.step); }
+    accessible-action-set-value(text) => { root.move-to(text.to-float() / 100); }
+
+    scope := FocusScope {
+        enabled: root.enabled;
+        key-pressed(event) => {
+            if (event.text == Key.LeftArrow || event.text == Key.DownArrow) {
+                root.move-to(root.value - root.step);
+                return accept;
+            }
+            if (event.text == Key.RightArrow || event.text == Key.UpArrow) {
+                root.move-to(root.value + root.step);
+                return accept;
+            }
+            return reject;
+        }
+    }
+    HorizontalLayout {
+        spacing: 12px;
+        Text { text: root.label; width: 84px; color: Theme.muted; vertical-alignment: center; }
+        area := Rectangle {
+            property <length> travel: self.width - handle.width;
+            Rectangle {
+                height: 10px;
+                border-radius: 5px;
+                background: root.enabled ? root.track : Theme.raised;
+            }
+            handle := Rectangle {
+                x: root.value * area.travel;
+                width: 20px;
+                height: 20px;
+                border-radius: 10px;
+                background: root.enabled ? white : #555b6b;
+                border-width: 3px;
+                border-color: scope.has-focus ? Palette.accent-background : #0b0c10;
+            }
+            touch := TouchArea {
+                enabled: root.enabled;
+                function follow() { root.move-to((self.mouse-x - handle.width / 2) / area.travel); }
+                pointer-event(event) => {
+                    if (event.kind == PointerEventKind.down) {
+                        scope.focus();
+                        self.follow();
+                    }
+                }
+                moved => { self.follow(); }
+            }
+        }
+    }
+}
+
+component Section inherits Text {
+    color: Theme.text;
+    font-size: 15px;
+    font-weight: 600;
+}
+
+component Panel inherits Rectangle {
+    border-radius: 12px;
+    background: Theme.panel;
+}
+
+export component Tray inherits SystemTrayIcon {
+    callback open();
+    callback quit();
+    icon: @image-url("../assets/icon.png");
+    tooltip: "ASRock RGB";
+    clicked => { root.open(); }
+    Menu {
+        MenuItem { title: "Open"; activated => { root.open(); } }
+        MenuSeparator { }
+        MenuItem { title: "Quit"; activated => { root.quit(); } }
+    }
+}
+
+export component AppWindow inherits Window {
+    in property <string> board;
+    in property <[Header]> headers;
+    in property <[string]> effects;
+    in property <int> selected;
+    in property <string> status;
+    in property <bool> failed;
+    in-out property <bool> startup;
+    in-out property <string> hex;
+    callback select(int);
+    callback pick-effect(int);
+    callback pick-color(color);
+    callback type-hex(string);
+    callback pick-speed(float);
+    callback pick-startup(bool);
+    callback retry();
+
+    property <Header> current: root.headers[root.selected];
+    property <[{name: string, color: color}]> presets: [
+        { name: "Red", color: #ff0000 },
+        { name: "Orange", color: #ff5000 },
+        { name: "Yellow", color: #ffc800 },
+        { name: "Green", color: #00ff00 },
+        { name: "Cyan", color: #00ffff },
+        { name: "Blue", color: #0000ff },
+        { name: "Purple", color: #8000ff },
+        { name: "Pink", color: #ff0080 },
+        { name: "White", color: #ffffff },
+    ];
+
+    // Kept apart from the color itself: black and gray have no hue to read back.
+    property <float> hue;
+    property <float> saturation;
+    property <float> brightness;
+    public function show-color(color: color) {
+        root.hue = color.to-hsv().hue;
+        root.saturation = color.to-hsv().saturation;
+        root.brightness = color.to-hsv().value;
+    }
+    function mix() { root.pick-color(hsv(root.hue, root.saturation, root.brightness)); }
+
+    title: "ASRock RGB";
+    icon: @image-url("../assets/icon.png");
+    background: Theme.background;
+    default-font-family: "Segoe UI";
+    default-font-size: 14px;
+    preferred-width: 1120px;
+    preferred-height: 660px;
+    min-width: 1100px;
+    min-height: 660px;
+
+    VerticalLayout {
+        padding: 16px;
+        spacing: 12px;
+
+        HorizontalLayout {
+            vertical-stretch: 1;
+            spacing: 12px;
+
+            Panel {
+                width: 230px;
+                VerticalLayout {
+                    padding: 12px;
+                    spacing: 12px;
+                    VerticalLayout {
+                        padding: 4px;
+                        Text { text: root.board; color: Theme.text; font-size: 18px; font-weight: 700; wrap: word-wrap; }
+                        Text { text: "RGB headers found: " + root.headers.length; color: Theme.muted; }
+                    }
+                    ScrollView {
+                        vertical-stretch: 1;
+                        content-width: self.visible-width;
+                        VerticalLayout {
+                            alignment: start;
+                            spacing: 6px;
+                            for header[index] in root.headers: HeaderCard {
+                                header: header;
+                                selected: index == root.selected;
+                                clicked => { root.select(index); }
+                            }
+                        }
+                    }
+                }
+            }
+
+            if root.headers.length == 0: Panel {
+                horizontal-stretch: 1;
+                VerticalLayout {
+                    padding: 40px;
+                    spacing: 20px;
+                    alignment: center;
+                    Text { text: root.failed ? root.status : "Looking for your board..."; color: Theme.text; font-size: 16px; wrap: word-wrap; horizontal-alignment: center; }
+                    if root.failed: HorizontalLayout {
+                        alignment: center;
+                        Button { text: "Try again"; primary: true; clicked => { root.retry(); } }
+                    }
+                }
+            }
+
+            if root.headers.length > 0: VerticalLayout {
+                horizontal-stretch: 1;
+                spacing: 12px;
+
+                Panel {
+                    height: 84px;
+                    VerticalLayout {
+                        padding: 16px;
+                        spacing: 12px;
+                        Text { text: root.current.name; color: Theme.text; font-size: 20px; font-weight: 700; }
+                        Rectangle {
+                            height: 14px;
+                            border-radius: self.height / 2;
+                            background: root.current.effect == 0 ? #0b0c10 : root.current.uses-color ? root.current.color : Theme.rainbow;
+                        }
+                    }
+                }
+
+                HorizontalLayout {
+                    vertical-stretch: 1;
+                    spacing: 12px;
+
+                    Panel {
+                        horizontal-stretch: 1;
+                        VerticalLayout {
+                            padding: 16px;
+                            spacing: 10px;
+                            alignment: start;
+                            Section { text: "Effects"; }
+                            Text {
+                                text: "Run by the motherboard itself, even when this app is closed.";
+                                color: Theme.muted;
+                                font-size: 12px;
+                                wrap: word-wrap;
+                            }
+                            grid := Rectangle {
+                                property <length> cell: (self.width + 8px) / 4;
+                                height: 4 * 52px - 8px;
+                                for name[index] in root.effects: EffectTile {
+                                    x: mod(index, 4) * grid.cell;
+                                    y: floor(index / 4) * 52px;
+                                    width: grid.cell - 8px;
+                                    label: name;
+                                    selected: index == root.current.effect;
+                                    clicked => { root.pick-effect(index); }
+                                }
+                            }
+                        }
+                    }
+
+                    Panel {
+                        width: 320px;
+                        VerticalLayout {
+                            padding: 16px;
+                            spacing: 12px;
+                            alignment: start;
+                            Section { text: root.current.uses-color ? "Color" : "Color (not used by this effect)"; }
+                            HorizontalLayout {
+                                alignment: space-between;
+                                for preset in root.presets: Clickable {
+                                    width: 28px;
+                                    height: 28px;
+                                    border-radius: 14px;
+                                    label: preset.name;
+                                    enabled: root.current.uses-color;
+                                    background: preset.color;
+                                    clicked => { root.pick-color(preset.color); root.show-color(preset.color); }
+                                }
+                            }
+                            VerticalLayout {
+                                TrackSlider {
+                                    label: "Hue";
+                                    enabled: root.current.uses-color;
+                                    track: Theme.rainbow;
+                                    value: root.hue / 360;
+                                    moved(value) => { root.hue = value * 360; root.mix(); }
+                                }
+                                TrackSlider {
+                                    label: "Saturation";
+                                    enabled: root.current.uses-color;
+                                    track: @linear-gradient(90deg, white 0%, hsv(root.hue, 1, 1) 100%);
+                                    value: root.saturation;
+                                    moved(value) => { root.saturation = value; root.mix(); }
+                                }
+                                TrackSlider {
+                                    label: "Brightness";
+                                    enabled: root.current.uses-color;
+                                    track: @linear-gradient(90deg, black 0%, hsv(root.hue, root.saturation, 1) 100%);
+                                    value: root.brightness;
+                                    moved(value) => { root.brightness = value; root.mix(); }
+                                }
+                            }
+                            HorizontalLayout {
+                                spacing: 12px;
+                                Text { text: "Color code"; width: 84px; color: Theme.muted; vertical-alignment: center; }
+                                LineEdit {
+                                    width: 136px;
+                                    enabled: root.current.uses-color;
+                                    accessible-label: "Color code";
+                                    text <=> root.hex;
+                                    edited(text) => { root.type-hex(text); }
+                                }
+                                Rectangle {
+                                    width: 44px;
+                                    border-radius: 6px;
+                                    background: root.current.uses-color ? root.current.color : Theme.raised;
+                                }
+                            }
+
+                            Section { text: root.current.uses-speed ? "Speed" : "Speed (not used by this effect)"; }
+                            TrackSlider {
+                                label: "Slow to fast";
+                                enabled: root.current.uses-speed;
+                                track: @linear-gradient(90deg, Theme.raised 0%, Palette.accent-background 100%);
+                                value: root.current.speed;
+                                moved(value) => { root.pick-speed(value); }
+                            }
+
+                        }
+                    }
+                }
+            }
+        }
+
+        HorizontalLayout {
+            height: 32px;
+            spacing: 16px;
+            Text {
+                horizontal-stretch: 1;
+                text: root.headers.length > 0 ? root.status : "";
+                color: root.failed ? Theme.error : Theme.muted;
+                vertical-alignment: center;
+                overflow: elide;
+            }
+            Text { text: "Closing the window keeps the app in the tray"; color: Theme.muted; vertical-alignment: center; }
+            Switch { text: "Start with Windows"; checked <=> root.startup; toggled => { root.pick-startup(self.checked); } }
+        }
+    }
+}

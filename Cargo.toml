@@ -1,0 +1,19 @@
+[package]
+name = "asrock-rgb"
+version = "1.4.0"
+edition = "2024"
+description = "RGB control for ASRock motherboards"
+
+[dependencies]
+hidapi = { version = "2.6", default-features = false, features = ["windows-native"] }
+# Software rendering only: GPU windows get game overlays (RivaTuner, Afterburner) drawn on top.
+slint = { version = "1.19", default-features = false, features = ["std", "compat-1-2", "backend-winit", "renderer-software", "accessibility", "system-tray"] }
+winapi = { version = "0.3", features = ["errhandlingapi", "synchapi", "winbase", "winuser"] }
+winreg = "0.56"
+
+[build-dependencies]
+slint-build = "1.19"
+winresource = "0.1"
+
+[profile.release]
+strip = true
